@@ -2,7 +2,15 @@
 
 Jeu de golf en 3D pour iPhone (iOS 27), **jouable entièrement hors ligne**, inspiré des jeux de golf arcade-simulation comme Let's Golf.
 
-▶️ **Jouer : https://6wsgzsgzmy-ui.github.io/albatros-golf/**
+▶️ **Jouer : https://6wsgzsgzmy-ui.github.io/albatros-golf/** (une fois GitHub Pages activé, voir ci-dessous)
+
+## Mettre le jeu en ligne (GitHub Pages)
+
+Le dépôt a été créé en **privé**. GitHub Pages gratuit nécessite un dépôt public :
+
+1. Sur github.com (Safari) : **Settings → General → Danger Zone → Change visibility → Public**.
+2. **Settings → Pages → Build and deployment** : *Source* = **Deploy from a branch**, *Branch* = **main** / **(root)** → **Save**.
+3. Après une à deux minutes, le jeu est disponible à l'adresse ci-dessus.
 
 ## Installer sur l'iPhone
 

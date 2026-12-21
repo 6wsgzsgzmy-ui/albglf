@@ -3,9 +3,9 @@ import { RNG, hashString } from '../core/rng.js';
 import { courseById } from './courses.js';
 
 export const TOURNAMENTS = [
-  { id: 't1', name: 'Open des Chênes', course: 'chenes', tier: 1, purse: 1500, skill: [0.12, 0.42] },
-  { id: 't2', name: 'Coupe de la Pinède', course: 'pinede', tier: 1, purse: 2200, skill: [0.18, 0.5] },
-  { id: 't3', name: 'Trophée Sakura', course: 'sakura', tier: 2, purse: 3200, skill: [0.25, 0.58] },
+  { id: 't1', name: 'Open des Chênes', course: 'chenes', tier: 1, purse: 1500, skill: [0.04, 0.3] },
+  { id: 't2', name: 'Coupe de la Pinède', course: 'pinede', tier: 1, purse: 2200, skill: [0.1, 0.4] },
+  { id: 't3', name: 'Trophée Sakura', course: 'sakura', tier: 2, purse: 3200, skill: [0.18, 0.5] },
   { id: 't4', name: 'Classique des Érables', course: 'erables', tier: 2, purse: 4300, skill: [0.32, 0.64] },
   { id: 't5', name: 'Lagoon Invitational', course: 'lagon', tier: 3, purse: 5800, skill: [0.38, 0.7] },
   { id: 't6', name: 'Open de Saint-Ronan', course: 'links', tier: 3, purse: 7500, skill: [0.44, 0.75] },

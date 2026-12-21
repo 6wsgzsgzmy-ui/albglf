@@ -27,17 +27,22 @@ void main() {
   vec2 p = vW.xz;
   float t = uTime;
   vec2 g = vec2(0.0);
-  // somme de vagues (dérivées analytiques)
+  float camDist = length(cameraPosition - vW);
+  float hf = 1.0 - smoothstep(35.0, 220.0, camDist);
+  float mf = 1.0 - smoothstep(250.0, 900.0, camDist) * 0.85;
+  // somme de vagues (dérivées analytiques), atténuées au loin pour éviter le moiré
   vec2 d1 = normalize(vec2(0.8, 0.6)); float k1 = 0.55; float a1 = 0.035 * (0.5 + uWind);
   vec2 d2 = normalize(vec2(-0.4, 0.9)); float k2 = 1.3; float a2 = 0.018 * (0.5 + uWind);
   vec2 d3 = normalize(vec2(0.95, -0.3)); float k3 = 3.1; float a3 = 0.008;
   vec2 d4 = normalize(vec2(-0.7, -0.7)); float k4 = 6.7; float a4 = 0.004;
-  g += d1 * k1 * a1 * cos(dot(p, d1) * k1 + t * 1.1);
-  g += d2 * k2 * a2 * cos(dot(p, d2) * k2 + t * 1.7);
-  g += d3 * k3 * a3 * cos(dot(p, d3) * k3 + t * 2.6);
-  g += d4 * k4 * a4 * cos(dot(p, d4) * k4 + t * 3.9);
+  g += d1 * k1 * a1 * cos(dot(p, d1) * k1 + t * 1.1) * mf;
+  g += d2 * k2 * a2 * cos(dot(p, d2) * k2 + t * 1.7) * mf;
+  g += d3 * k3 * a3 * cos(dot(p, d3) * k3 + t * 2.6) * hf;
+  g += d4 * k4 * a4 * cos(dot(p, d4) * k4 + t * 3.9) * hf;
   vec2 q = p * 0.9 + vec2(t * 0.25 * uFlow, t * 0.07);
-  g += (vec2(wn(q + 0.1), wn(q * 1.3 + 5.2)) - 0.5) * 0.06;
+  g += (vec2(wn(q + 0.1), wn(q * 1.3 + 5.2)) - 0.5) * 0.06 * hf;
+  vec2 q2 = p * 0.05 + vec2(t * 0.01, 0.0);
+  g += (vec2(wn(q2), wn(q2 + 7.7)) - 0.5) * 0.05 * (1.0 - hf);
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   vec3 V = normalize(cameraPosition - vW);
   float ndv = max(dot(n, V), 0.0);

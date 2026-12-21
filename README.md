@@ -8,7 +8,7 @@ Jeu de golf en 3D pour iPhone (iOS 27), **jouable entièrement hors ligne**, ins
 
 1. Ouvrez le lien ci-dessus dans **Safari**.
 2. Touchez **Partager** → **Sur l'écran d'accueil**.
-3. Lancez *Albatros Golf* depuis l'écran d'accueil : le jeu s'ouvre en plein écran et tout est mis en cache — il fonctionne ensuite **sans connexion** (mode avion compris).
+3. Lancez *Albatros Golf* depuis l'écran d'accueil **une première fois avec une connexion** : le jeu s'ouvre en plein écran et tout est mis en cache (≈ 1 Mo). Il fonctionne ensuite **sans connexion** (mode avion compris).
 
 Le jeu se joue en paysage comme en portrait. La progression (carrière, défis, statistiques) est enregistrée sur l'appareil.
 

@@ -213,6 +213,9 @@ export class Hole {
     const ev = t.terrain.elevVar;
     this.elevTee = spec.elevTee ?? rng.float(-0.25, 1) * ev * 0.5;
     this.elevGreen = spec.elevGreen ?? rng.float(-0.5, 0.5) * ev;
+    // par 3 au-dessus de l'eau : départ surélevé pour bien voir l'obstacle
+    this.waterCarry = this.par === 3 && (spec.water || []).some((k) => k === 'cove' || k === 'island' || k === 'pond');
+    if (this.waterCarry) this.elevTee = Math.max(this.elevTee, 5);
     const gx = this.green.x, gz = this.green.z;
     const d = Math.hypot(gx, gz);
     this.axis = { x: gx / d, z: gz / d, len: d };
@@ -319,7 +322,7 @@ export class Hole {
     const T = this.t.terrain;
     const [lo, hi] = this.noiseParts(x, z);
     let h = T.amp * (lo + hi * (1 - 0.8 * fairW)) + T.base + this.ramp(x, z);
-    if (T.ridged) h += T.ridged * (1 - 0.85 * fairW) * (this.noise.ridged(x / 60 + 13.1, z / 60 - 7.7, 3) - 0.42) * 4.5;
+    if (T.ridged) h += T.ridged * (1 - 0.85 * fairW) * (this.noise.ridged(x / 85 + 13.1, z / 85 - 7.7, 2) - 0.42) * 3.2;
     if (this.coast) {
       const dc = this.coastSigned(x, z);
       const land = smoothstep(-60, 40, dc);
@@ -718,13 +721,13 @@ export class Hole {
         let h = this.baseHeight(x, z, wF);
         // pas de mur devant le départ
         if (corr > 0) {
-          const hmax = teeH + 0.3 + Math.max(0, sAx) * 0.1;
+          const hmax = this.waterCarry ? teeH - 0.2 - Math.max(0, sAx - 6) * 0.06 : teeH + 0.3 + Math.max(0, sAx) * 0.1;
           if (h > hmax) h = lerp(h, hmax, corr);
         }
         // buttes le long des fairways
         if (mounds > 0) {
           const band = smoothstep(2, 7, dF) * (1 - smoothstep(20, 34, dF)) * (1 - corr);
-          if (band > 0) h += mounds * band * 1.5 * N.noise(x / 13 + 5.5, z / 13 - 2.2);
+          if (band > 0) h += mounds * band * 1.1 * N.noise(x / 21 + 5.5, z / 21 - 2.2);
         }
         // départ
         const dT = this.teeSDF(x, z);

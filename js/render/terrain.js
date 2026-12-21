@@ -129,9 +129,9 @@ const COLOR_GLSL = /* glsl */ `
   col = mix(col, cSnow, snowW);
   // feuilles mortes
   if (uLeaves > 0.0) {
-    float lf = smoothstep(0.62, 0.8, tn(p * 1.9 + 4.0)) * (1.0 - wF) * (1.0 - wG) * (1.0 - wS) * (1.0 - fade);
+    float lf = smoothstep(0.66, 0.82, tn(p * 4.2 + 4.0)) * (1.0 - wF) * (1.0 - wG) * (1.0 - wS) * (1.0 - fade) * smoothstep(0.2, 0.7, tn(p * 0.12));
     vec3 lc = mix(vec3(0.75, 0.22, 0.04), vec3(0.95, 0.62, 0.08), tn(p * 0.8));
-    col = mix(col, lc, lf * 0.55 * uLeaves);
+    col = mix(col, lc, lf * 0.42 * uLeaves);
   }
   col *= 0.93 + 0.14 * n3;
   diffuseColor.rgb = col;

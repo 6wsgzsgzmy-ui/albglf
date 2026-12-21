@@ -1,5 +1,5 @@
 // Service worker généré par tools/build-sw.mjs — met tout le jeu en cache pour jouer hors ligne.
-const CACHE = 'albatros-golf-a57955c8ba';
+const CACHE = 'albatros-golf-f20afef00f';
 const ASSETS = [
   "./",
   "index.html",

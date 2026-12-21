@@ -53,7 +53,7 @@ void main() {
     shore = smoothstep(-7.0, 0.3, dW);
   }
   vec3 base = mix(uDeep, uShallow, shore * 0.85);
-  vec3 col = mix(base, sky, fres) + uSunCol * spec;
+  vec3 col = mix(base, sky, fres * 0.72) + uSunCol * spec;
   float foam = smoothstep(-1.1, -0.15, -abs(shore - 0.97) * 30.0 + wn(p * 2.0 + t * 0.4) * 0.6) * shore;
   col = mix(col, vec3(0.95), foam * 0.35);
   float alpha = mix(uOpacity, 1.0, fres) * mix(1.0, 0.75, shore);

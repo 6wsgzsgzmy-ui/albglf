@@ -23,6 +23,9 @@ class App {
     this.sound = new Sound();
     this.sound.setEnabled(this.save.settings.sound);
     this.canvas = document.getElementById('gl');
+    // perte du contexte WebGL (app mise en arrière-plan longtemps) : on recharge proprement
+    this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    this.canvas.addEventListener('webglcontextrestored', () => location.reload());
     this.r3d = new Renderer3D(this.canvas, this.save.settings.quality);
     this.hud = new Hud(this);
     this.menus = new Menus(this);
@@ -35,7 +38,7 @@ class App {
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 250));
     document.addEventListener('gesturestart', (e) => e.preventDefault());
-    document.addEventListener('pointerdown', () => this.sound.unlock(), { passive: true });
+    for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => this.sound.unlock(), { passive: true });
     document.addEventListener('visibilitychange', () => {
       if (!this.sound.ctx) return;
       if (document.hidden) this.sound.ctx.suspend(); else this.sound.ctx.resume();
@@ -204,6 +207,12 @@ class App {
     this.hud.show(true);
     this.game.challengeDone = false;
     await this.game.startRound(cfg);
+    // aide affichée automatiquement à la toute première partie
+    if (!this.save.settings.seenHelp && !this.testMode) {
+      this.save.settings.seenHelp = true;
+      this.persist();
+      this.menus.help();
+    }
   }
 
   endPlay(next) {

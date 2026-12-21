@@ -495,7 +495,8 @@ function addGroundDecor(hole, group, mat, rnd, quality) {
     const fg = flowerGeo();
     const pts = place(nF, (x, z) => okGround(x, z) && hole.sample(hole.dFair, x, z) > 4);
     const im = new THREE.InstancedMesh(fg, mat, pts.length);
-    const palette = hole.course.id === 'sakura' ? ['#f7b7d2', '#ffffff', '#e590c0'] : hole.course.id === 'lagon' || hole.course.id === 'volcan' ? ['#ff5c8a', '#ffd23f', '#ff8c42'] : ['#ffffff', '#ffe066', '#c77dff', '#ff6b6b'];
+    const env = hole.envId;
+    const palette = env === 'sakura' ? ['#f7b7d2', '#ffffff', '#e590c0'] : env === 'lagon' || env === 'volcan' ? ['#ff5c8a', '#ffd23f', '#ff8c42'] : ['#ffffff', '#ffe066', '#c77dff', '#ff6b6b'];
     const c = new THREE.Color();
     pts.forEach(([x, z], i) => {
       q.setFromAxisAngle(up, rnd() * 6.28);

@@ -4,6 +4,7 @@
 import { RNG, clamp, lerp, smoothstep } from '../core/rng.js';
 import { Simplex2 } from '../core/noise.js';
 import { S, makeSurfaceTable } from './surfaces.js';
+import { splineDense, denseAt } from '../core/spline.js';
 
 export const FRINGE_W = 1.1;
 const ALIGN = 16;
@@ -43,10 +44,15 @@ export class Hole {
     this.index = index;
     this.t = course.t;
     const spec = (this.spec = course.holes[index]);
+    // trou dessiné dans l'éditeur (sinon : trou officiel généré)
+    this.cust = spec.custom || null;
+    this.opts = opts;
+    this.envId = course.env || course.id;
     this.par = spec.par;
     this.len = spec.len;
     const rng = (this.rng = new RNG(course.seed * 131 + index * 7919 + 17));
-    this.noise = new Simplex2(course.seed + index * 101);
+    this.noise = new Simplex2(this.cust ? (this.cust.seed || 1) * 7 + 1 : course.seed + index * 101);
+    this.ampMul = this.cust ? clamp(this.cust.hills ?? 1, 0, 2.5) : 1;
     this.noiseC = new Simplex2(course.seed * 7 + 3); // décor du parcours
     this.surf = makeSurfaceTable({ greenSpeed: this.t.greenSpeed, firmness: this.t.firmness });
     this.rho = this.t.rho;
@@ -75,6 +81,7 @@ export class Hole {
 
   // ---------- Tracé du trou ----------
   buildPath() {
+    if (this.cust) return this.buildPathCustom();
     const { rng, par, len: L } = this;
     const spec = this.spec;
     let dog = spec.dog;
@@ -127,6 +134,45 @@ export class Hole {
     this.px = px; this.pz = pz; this.ph = phd;
   }
 
+  // tracé libre : spline lissée passant par les points de l'éditeur (départ ramené en 0,0)
+  buildPathCustom() {
+    const c = this.cust;
+    const o = c.pts[0];
+    this.origin = { x: o[0], z: o[1] };
+    const dense = splineDense(c.pts.map(([x, z]) => [x - o[0], z - o[1]]), 1.5);
+    const L = Math.max(40, dense.len);
+    this.len = Math.round(L);
+    this.SB = 70;
+    this.SE = 90;
+    const n = Math.ceil(this.len + this.SB + this.SE) + 1;
+    const px = new Float32Array(n), pz = new Float32Array(n), phd = new Float32Array(n);
+    const a0 = denseAt(dense, 0), a1 = denseAt(dense, Math.min(4, L));
+    const b0 = denseAt(dense, L), b1 = denseAt(dense, Math.max(0, L - 4));
+    let d0x = a1.x - a0.x, d0z = a1.z - a0.z; const l0 = Math.hypot(d0x, d0z) || 1; d0x /= l0; d0z /= l0;
+    let d1x = b0.x - b1.x, d1z = b0.z - b1.z; const l1 = Math.hypot(d1x, d1z) || 1; d1x /= l1; d1z /= l1;
+    for (let i = 0; i < n; i++) {
+      const s = i - this.SB;
+      let p;
+      if (s < 0) p = { x: a0.x + d0x * s, z: a0.z + d0z * s };
+      else if (s > dense.len) p = { x: b0.x + d1x * (s - dense.len), z: b0.z + d1z * (s - dense.len) };
+      else p = denseAt(dense, s);
+      px[i] = p.x; pz[i] = p.z;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+      phd[i] = Math.atan2(px[b] - px[a], pz[b] - pz[a]);
+    }
+    // continuité de l'angle (pas de saut de 2π)
+    for (let i = 1; i < n; i++) {
+      while (phd[i] - phd[i - 1] > Math.PI) phd[i] -= Math.PI * 2;
+      while (phd[i] - phd[i - 1] < -Math.PI) phd[i] += Math.PI * 2;
+    }
+    this.px = px; this.pz = pz; this.ph = phd;
+    this.dog = 'custom';
+    this.turns = [];
+    this.corner = null;
+  }
+
   pathAt(s) {
     const f = clamp(s + this.SB, 0, this.px.length - 1.001);
     const i = Math.floor(f), t = f - i;
@@ -138,6 +184,23 @@ export class Hole {
   }
 
   buildFairway() {
+    if (this.cust) {
+      const c = this.cust, L = this.len;
+      const rng = new RNG((c.seed || 1) + 22);
+      const fw = (this.fairway = { segs: [], start: 0, end: 0, width: clamp(c.fw || 0, 0, 60) });
+      const p1 = rng.float(0, 6.28), p2 = rng.float(0, 6.28);
+      this.fwOffset = () => 0;
+      this.fwHalf = (s) => {
+        let w = (fw.width / 2) * (1 + 0.12 * Math.sin(s / 53 + p1) + 0.06 * Math.sin(s / 21 + p2));
+        w *= lerp(1, 0.8, smoothstep(L - 110, L - 30, s));
+        return w;
+      };
+      if (fw.width >= 8) {
+        fw.start = clamp(c.fwStart ?? 120, 0, Math.max(0, L - 40));
+        fw.end = L - 6;
+      }
+      return;
+    }
     const { rng, par, len: L, t } = this;
     const fw = (this.fairway = { segs: [], start: 0, end: 0, width: rng.float(t.fairway[0], t.fairway[1]) });
     const p1 = rng.float(0, 6.28), p2 = rng.float(0, 6.28), p3 = rng.float(0, 6.28);
@@ -160,6 +223,25 @@ export class Hole {
   }
 
   buildGreen() {
+    if (this.cust) {
+      const c = this.cust.green || {};
+      const rng = new RNG((this.cust.seed || 1) + 11);
+      const p = this.pathAt(this.len);
+      const a = clamp(c.r || 14, 8, 22);
+      const und = clamp(c.und ?? 1, 0, 2);
+      this.green = {
+        x: p.x, z: p.z, a, b: a * (1 - 0.32 * clamp(c.ov ?? 0.3, 0, 1)),
+        rot: p.h + (c.rot || 0), h: harmonics(rng, 3, 0.09), approach: p.h,
+        elev: clamp(c.elev ?? 0.6, 0, 2),
+        tilt: rng.float(0.008, 0.016) * und,
+        tiltSide: rng.float(-0.006, 0.006) * und,
+        undAmp: rng.float(0.05, 0.12) * und,
+        tier: und > 1.3 && rng.chance(0.7) ? rng.float(0.18, 0.26) * rng.sign() : 0,
+        tierAng: p.h + rng.float(-0.6, 0.6),
+        tierOff: rng.float(-3, 3),
+      };
+      return this.greenFns(this.green);
+    }
     const { rng, len: L, t } = this;
     const p = this.pathAt(L);
     const a = rng.float(t.green[0], t.green[1]);
@@ -179,6 +261,10 @@ export class Hole {
       tierAng: p.h + rng.float(-0.6, 0.6),
       tierOff: rng.float(-3, 3),
     });
+    this.greenFns(g);
+  }
+
+  greenFns(g) {
     g.sdf = (x, z) => blobSDF(g, x, z);
     // rayon du bord dans une direction (angle monde)
     g.edge = (ang) => {
@@ -210,14 +296,25 @@ export class Hole {
 
   buildElevation() {
     const { rng, spec, t } = this;
-    const ev = t.terrain.elevVar;
-    this.elevTee = spec.elevTee ?? rng.float(-0.25, 1) * ev * 0.5;
-    this.elevGreen = spec.elevGreen ?? rng.float(-0.5, 0.5) * ev;
-    // par 3 au-dessus de l'eau : départ surélevé pour bien voir l'obstacle
-    this.waterCarry = this.par === 3 && (spec.water || []).some((k) => k === 'cove' || k === 'island' || k === 'pond');
-    if (this.waterCarry) this.elevTee = Math.max(this.elevTee, 5);
-    const gx = this.green.x, gz = this.green.z;
-    const d = Math.hypot(gx, gz);
+    if (this.cust) {
+      this.elevTee = clamp(this.cust.elevTee || 0, -15, 35);
+      this.elevGreen = clamp(this.cust.elevGreen || 0, -15, 25);
+      this.waterCarry = false;
+    } else {
+      const ev = t.terrain.elevVar;
+      this.elevTee = spec.elevTee ?? rng.float(-0.25, 1) * ev * 0.5;
+      this.elevGreen = spec.elevGreen ?? rng.float(-0.5, 0.5) * ev;
+      // par 3 au-dessus de l'eau : départ surélevé pour bien voir l'obstacle
+      this.waterCarry = this.par === 3 && (spec.water || []).some((k) => k === 'cove' || k === 'island' || k === 'pond');
+      if (this.waterCarry) this.elevTee = Math.max(this.elevTee, 5);
+    }
+    let gx = this.green.x, gz = this.green.z;
+    let d = Math.hypot(gx, gz);
+    if (d < 30) {
+      // green très proche du départ (tracé en boucle) : axe selon la direction de départ
+      const h0 = this.pathAt(0).h;
+      gx = Math.sin(h0) * 30; gz = Math.cos(h0) * 30; d = 30;
+    }
     this.axis = { x: gx / d, z: gz / d, len: d };
     this.axisR = { x: -this.axis.z, z: this.axis.x }; // droite de l'axe
     this.center = { x: gx / 2, z: gz / 2 };
@@ -234,7 +331,7 @@ export class Hole {
     const c = this.t.coast;
     this.coast = null;
     if (!c) return;
-    const { rng } = this;
+    const rng = this.cust ? new RNG((this.cust.seed || 1) + 44) : this.rng;
     const sgn = c.side === 'R' ? 1 : -1;
     const dist = rng.float(c.dist[0], c.dist[1]);
     const A = this.axis, R = this.axisR;
@@ -261,7 +358,7 @@ export class Hole {
       for (let k = Math.max(0, i - r); k <= Math.min(nb - 1, i + r); k++) m = Math.max(m, um[k]);
       dil[i] = m + dist + 10 * this.noise.noise(i * step / 110, 7.3);
     }
-    const slope = { links: 0.1, lagon: 0.05, fjord: 0.22, volcan: 0.45 }[this.course.id] || 0.12;
+    const slope = { links: 0.1, lagon: 0.05, fjord: 0.22, volcan: 0.45 }[this.envId] || 0.12;
     this.coast = { sgn, table: dil, T0, step, slope, dist };
   }
 
@@ -321,8 +418,9 @@ export class Hole {
   baseHeight(x, z, fairW = 0) {
     const T = this.t.terrain;
     const [lo, hi] = this.noiseParts(x, z);
-    let h = T.amp * (lo + hi * (1 - 0.8 * fairW)) + T.base + this.ramp(x, z);
-    if (T.ridged) h += T.ridged * (1 - 0.85 * fairW) * (this.noise.ridged(x / 85 + 13.1, z / 85 - 7.7, 2) - 0.42) * 3.2;
+    const am = this.ampMul;
+    let h = T.amp * am * (lo + hi * (1 - 0.8 * fairW)) + T.base + this.ramp(x, z);
+    if (T.ridged) h += T.ridged * am * (1 - 0.85 * fairW) * (this.noise.ridged(x / 85 + 13.1, z / 85 - 7.7, 2) - 0.42) * 3.2;
     if (this.coast) {
       const dc = this.coastSigned(x, z);
       const land = smoothstep(-60, 40, dc);
@@ -356,7 +454,10 @@ export class Hole {
     x1 = Math.ceil((x1 + m) / ALIGN) * ALIGN;
     z1 = Math.ceil((z1 + m) / ALIGN) * ALIGN;
     let cell = 1;
-    if ((x1 - x0) * (z1 - z0) > 190000) cell = 1.25;
+    const area = (x1 - x0) * (z1 - z0);
+    if (this.opts.cell) cell = this.opts.cell;
+    else if (this.cust) cell = clamp(Math.sqrt(area / 170000), 1, 2);
+    else if (area > 190000) cell = 1.25;
     this.cell = cell;
     this.x0 = x0; this.z0 = z0; this.x1 = x1; this.z1 = z1;
     this.nx = Math.round((x1 - x0) / cell) + 1;
@@ -378,6 +479,20 @@ export class Hole {
 
   // ---------- Bunkers ----------
   buildBunkers() {
+    if (this.cust) {
+      const g = this.green, o = this.origin;
+      this.bunkers = (this.cust.bunkers || []).map((b, i) => {
+        const rng = new RNG((this.cust.seed || 1) + 100 + i * 13);
+        const x = b.x - o.x, z = b.z - o.z;
+        const a = clamp(b.a || 6, 1.5, 30), bb = clamp(b.b || 4, 1.5, 20);
+        const near = Math.hypot(x - g.x, z - g.z) < Math.max(g.a, g.b) + 16;
+        return {
+          x, z, a, b: bb, rot: b.rot || 0, h: harmonics(rng, 3, Math.max(a, bb) < 3.6 ? 0.05 : 0.13),
+          depth: clamp(b.depth ?? 0.8, 0.2, 1.6), kind: near ? 'green' : 'fair', face: near ? { x: g.x, z: g.z } : undefined,
+        };
+      }).filter((b) => g.sdf(b.x, b.z) > Math.min(b.a, b.b) * 0.4 && this.teeSDF(b.x, b.z) > 1);
+      return;
+    }
     const { rng, t, par, len: L, green: g } = this;
     const style = t.sand.style;
     const spec = this.spec;
@@ -448,6 +563,30 @@ export class Hole {
 
   // ---------- Eau ----------
   buildWater() {
+    if (this.cust) {
+      const c = this.cust, o = this.origin, L = this.len;
+      (c.waters || []).forEach((w, i) => {
+        const rng = new RNG((c.seed || 1) + 200 + i * 17);
+        this.waters.push({ kind: 'lake', x: w.x - o.x, z: w.z - o.z, a: clamp(w.a || 25, 5, 120), b: clamp(w.b || 15, 4, 80), rot: w.rot || 0, h: harmonics(rng, 3, 0.12) });
+      });
+      (c.creeks || []).forEach((cr, i) => {
+        const rng = new RNG((c.seed || 1) + 300 + i * 19);
+        const s = clamp(cr.s, 25, L - 20);
+        const p = this.pathAt(s);
+        const rx = -Math.cos(p.h), rz = Math.sin(p.h);
+        const fx = Math.sin(p.h), fz = Math.cos(p.h);
+        const ph = rng.float(0, 6);
+        const pts = [];
+        const half = this.t.ob + 60;
+        for (let u = -half; u <= half; u += 6) {
+          const ww = 9 * Math.sin(u / 26 + ph) + 4 * Math.sin(u / 11 + ph * 2);
+          pts.push({ x: p.x + rx * u + fx * ww, z: p.z + rz * u + fz * ww });
+        }
+        this.waters.push({ kind: 'creek', pts, hw: rng.float(2.2, 3.0), s });
+      });
+      if (c.island) this.waters.push({ kind: 'island', rin: 3.2, rout: 26 });
+      return;
+    }
     const { rng, t, par, len: L, green: g, spec } = this;
     let kinds = spec.water ? [...spec.water] : [];
     if (!spec.water) {
@@ -674,6 +813,16 @@ export class Hole {
         if (dc < this.dWater[idx]) { this.dWater[idx] = dc; this.wLevel[idx] = 0; }
       }
     }
+    // trou perso : on garde le départ et le green au sec quoi qu'il arrive
+    if (this.cust) {
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        const idx = j * nx + i;
+        if (this.dWater[idx] > 8) continue;
+        const x = x0 + i * cell, z = z0 + j * cell;
+        const keep = Math.max(3 - this.dGreen[idx], 6 - this.teeSDF(x, z));
+        if (keep > this.dWater[idx]) this.dWater[idx] = keep;
+      }
+    }
   }
 
   greenSurface(x, z) {
@@ -697,7 +846,7 @@ export class Hole {
     const T = this.tee;
     const teeH = this.baseHeight(T.x, T.z, 1) + 0.35;
     this.teeH = teeH;
-    const mounds = t.terrain.mounds;
+    const mounds = t.terrain.mounds * this.ampMul;
     const N = this.noise;
     const A = this.axis;
     // couloir de jeu dégagé entre le départ et le fairway (ou le green pour un par 3)
@@ -819,8 +968,16 @@ export class Hole {
 
   // ---------- Drapeau ----------
   choosePin() {
-    const g = this.green, rng = this.rng;
+    const g = this.green;
+    const rng = this.cust ? new RNG((this.cust.seed || 1) + 33) : this.rng;
     let best = null, bestScore = BIG;
+    const want = this.cust && this.cust.green && this.cust.green.pin;
+    if (want && g.sdf(g.x + want[0], g.z + want[1]) < -1.0 && this.sample(this.dSand, g.x + want[0], g.z + want[1]) > 0.5) {
+      const p = { x: g.x + want[0], z: g.z + want[1] };
+      this.pin = p;
+      this.cup = { x: p.x, z: p.z, y: this.heightAt(p.x, p.z) };
+      return;
+    }
     const n = { x: 0, y: 1, z: 0 };
     const valid = [];
     for (let k = 0; k < 160; k++) {
@@ -828,6 +985,7 @@ export class Hole {
       const r = rng.float(0.1, 0.7) * Math.min(g.a, g.b);
       const x = g.x + Math.sin(ang) * r, z = g.z + Math.cos(ang) * r;
       if (g.sdf(x, z) > -2.6) continue;
+      if (this.sample(this.dSand, x, z) < 1) continue;
       let maxS = 0;
       for (let q = 0; q < 6; q++) {
         const a2 = (q / 6) * Math.PI * 2;
@@ -854,11 +1012,13 @@ export class Hole {
 
   // ---------- Arbres et rochers ----------
   placeTrees() {
-    const t = this.t, rng = this.rng;
+    const t = this.t;
+    const ct = this.cust ? this.cust.trees || {} : null;
+    const rng = ct ? new RNG(ct.seed || 1) : this.rng;
     const kinds = t.trees.kinds.map((k) => k[0]);
     const wts = t.trees.kinds.map((k) => k[1]);
-    const dens = t.trees.density;
-    const clear = t.trees.clear;
+    const dens = ct ? Math.min(1.6, t.trees.density * clamp(ct.density ?? 1, 0, 2.5)) : t.trees.density;
+    const clear = ct ? clamp(ct.clear ?? t.trees.clear, 3, 40) : t.trees.clear;
     const sp = 7;
     const N = this.noiseC;
     const fwStart = this.fairway.start;
@@ -888,8 +1048,19 @@ export class Hole {
         add(jx, jz, rng.weighted(kinds, wts), rng.float(0.78, 1.28));
       }
     }
+    // arbres posés à la main dans l'éditeur
+    if (ct && ct.manual) {
+      const o = this.origin;
+      const main = kinds.find((k) => !['bush', 'gorse', 'shrub', 'tbush'].includes(k)) || kinds[0];
+      for (const m of ct.manual) {
+        const x = m.x - o.x, z = m.z - o.z;
+        if (!this.inBounds(x, z)) continue;
+        if (this.sample(this.dWater, x, z) < 1 || this.sample(this.dGreen, x, z) < 1.5 || this.teeSDF(x, z) < 1.5) continue;
+        add(x, z, m.kind || main, 1.0 + ((Math.abs(x * 7.1 + z * 3.3) % 1) * 0.3));
+      }
+    }
     // arbre stratégique à l'intérieur du dogleg
-    if (this.corner && dens > 0.25) {
+    if (this.corner && dens > 0.25 && !ct) {
       const s = this.corner.s - 10;
       const p = this.pathAt(s);
       const rx = -Math.cos(p.h), rz = Math.sin(p.h);

@@ -1,5 +1,5 @@
 // Service worker généré par tools/build-sw.mjs — met tout le jeu en cache pour jouer hors ligne.
-const CACHE = 'albatros-golf-b31ff4612d';
+const CACHE = 'albatros-golf-860b947b7d';
 const ASSETS = [
   "./",
   "index.html",
@@ -7,10 +7,12 @@ const ASSETS = [
   "css/style.css",
   "js/core/noise.js",
   "js/core/rng.js",
+  "js/core/spline.js",
   "js/game/career.js",
   "js/game/challenges.js",
   "js/game/clubs.js",
   "js/game/courses.js",
+  "js/game/custom.js",
   "js/game/game.js",
   "js/game/holegen.js",
   "js/game/physics.js",
@@ -27,6 +29,7 @@ const ASSETS = [
   "js/render/vegetation.js",
   "js/render/water.js",
   "js/ui/audio.js",
+  "js/ui/editor.js",
   "js/ui/hud.js",
   "js/ui/menus.js",
   "vendor/three.module.min.js",

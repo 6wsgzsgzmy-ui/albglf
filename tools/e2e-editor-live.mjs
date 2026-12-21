@@ -1,0 +1,46 @@
+// Vérifie, avec la vraie boucle d'animation (sans ?test=1), que la 3D se met en pause dans l'éditeur
+// et reprend pour le test d'un trou, puis que le retour à l'éditeur fonctionne.
+import { serve, launch } from './shot.mjs';
+import fs from 'node:fs';
+const out = '/tmp/e2e-editor-live';
+fs.mkdirSync(out, { recursive: true });
+const srv = await serve(8129);
+const browser = await launch();
+const errors = [];
+const page = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
+page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errors.push('console ' + m.text()); });
+await page.goto('http://localhost:8129/index.html');
+await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+// pas d'aide automatique ni d'aide de l'éditeur pendant ce test
+await page.evaluate(() => { const s = window.__golf.save.settings; s.seenHelp = true; s.seenEditorHelp = true; window.__golf.persist(); });
+const frames = () => page.evaluate(() => window.__golf.r3d.renderer.info.render.frame);
+await page.click('[data-go="editor"]');
+await page.click('[data-new]');
+await page.click('[data-env="canyon"]');
+await page.waitForFunction(() => document.querySelector('.ed-busy')?.classList.contains('hidden'), null, { timeout: 60000 });
+const f0 = await frames();
+await page.waitForTimeout(1500);
+const f1 = await frames();
+console.log('images 3D pendant l\u2019édition :', f1 - f0, '(attendu 0)');
+await page.click('[data-test]');
+await page.waitForFunction(() => ['intro', 'aim'].includes(window.__golf.game.state), null, { timeout: 120000 });
+const g0 = await frames();
+await page.waitForTimeout(2500);
+const g1 = await frames();
+console.log('images 3D pendant le test :', g1 - g0, '(attendu > 0)');
+await page.screenshot({ path: `${out}/test.png` });
+await page.evaluate(() => window.__golf.pauseMenu());
+await page.click('[data-quit]');
+await page.waitForSelector('.editor', { timeout: 30000 });
+console.log('retour à l\u2019éditeur :', await page.evaluate(() => window.__golf.editorOpen && !window.__golf.bg));
+await page.click('[data-back]');
+await page.waitForTimeout(400);
+const h0 = await frames();
+await page.waitForTimeout(1500);
+const h1 = await frames();
+console.log('décor animé derrière la liste :', h1 - h0 > 0, '· décor :', await page.evaluate(() => !!window.__golf.bg));
+await page.screenshot({ path: `${out}/list.png` });
+console.log('Erreurs :', errors.length ? errors.slice(0, 10).join('\n') : 'aucune');
+await browser.close();
+srv.close();

@@ -18,6 +18,7 @@ export function defaultSave() {
       longestDrive: 0, longestPutt: 0, best: {},
     },
     quick: { course: 'chenes', holes: 'all', hole: 0, wind: 'normal' },
+    custom: [],
   };
 }
 

@@ -12,6 +12,8 @@ import { loadSave, writeSave, resetSave } from './game/save.js';
 import { PRO_EQUIP } from './game/clubs.js';
 import { TOURNAMENTS, SHARES, newTournament, advanceRivals, leaderboard, holeBonus, isUnlocked } from './game/career.js';
 import { CHALLENGES, evaluate, groupUnlocked } from './game/challenges.js';
+import { Editor } from './ui/editor.js';
+import { toCourse, decodeCourse, coursePar, courseSig } from './game/custom.js';
 
 const euro = (n) => Math.round(n).toLocaleString('fr-FR') + ' €';
 
@@ -30,7 +32,9 @@ class App {
     this.hud = new Hud(this);
     this.menus = new Menus(this);
     this.game = new Game(this);
+    this.editor = new Editor(this);
     this.overlay = document.getElementById('overlay');
+    this.returnTo = () => this.menus.title();
     this.playing = false;
     this.standalone = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
     this.offlineReady = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
@@ -47,6 +51,8 @@ class App {
     this.startBackground();
     this.menus.title();
     this.registerSW();
+    this.checkHashImport();
+    window.addEventListener('hashchange', () => this.checkHashImport());
     if (this.testMode) {
       window.__step = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) this.update(dt); };
       window.__render = () => this.r3d.render(0);
@@ -57,9 +63,11 @@ class App {
       const loop = (t) => {
         const dt = Math.min(0.05, Math.max(0.001, (t - this.last) / 1000));
         this.last = t;
-        this.update(dt);
-        this.r3d.render(dt);
-        this.r3d.adapt(dt);
+        if (!this.editorOpen) {
+          this.update(dt);
+          this.r3d.render(dt);
+          this.r3d.adapt(dt);
+        }
         if (!this.booted) this.bootDone();
         requestAnimationFrame(loop);
       };
@@ -89,6 +97,43 @@ class App {
   }
 
   persist() { writeSave(this.save); }
+
+  // l'éditeur couvre tout l'écran : la 3D est mise en pause tant qu'il est ouvert
+  setEditorMode(on) {
+    this.editorOpen = on;
+    if (on) this.hud.show(false);
+    else if (!this.playing) this.startBackground();
+  }
+
+  toast(msg, ms = 1800) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => t.classList.remove('on'), ms);
+  }
+
+  // lien de partage ouvert : propose d'importer le parcours
+  async checkHashImport() {
+    if (!location.hash.includes('parcours=')) return;
+    const hash = location.hash;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ }
+    try {
+      const cc = await decodeCourse(hash);
+      this.modal(`<h3>📥 Parcours partagé</h3>
+        <div class="desc" style="text-align:center">« ${esc(cc.name)} » — ${cc.holes.length} trou${cc.holes.length > 1 ? 's' : ''}, par ${coursePar(cc)}</div>
+        <div class="actions"><button class="btn" data-close>Ignorer</button><button class="btn primary" data-ok>Importer</button></div>`, (root) => {
+        root.querySelector('[data-ok]').addEventListener('click', () => {
+          this.editor.addImported(cc);
+          this.closeModal();
+          this.toast(`Parcours « ${cc.name} » importé`);
+          this.editor.list();
+        });
+      });
+    } catch (e) {
+      this.toast('Lien de parcours invalide');
+    }
+  }
 
   applySettings() {
     const st = this.save.settings;
@@ -179,6 +224,7 @@ class App {
     if (!this.playing || this.overlayOpen) return;
     const g = this.game;
     const canRestart = this.mode !== 'career';
+    const quitLabel = this.mode === 'career' ? '💾 Sauvegarder et quitter' : this.mode === 'edit-test' ? '✏️ Retour à l\u2019éditeur' : '✕ Quitter la partie';
     this.modal(`
       <h3>Pause</h3>
       <div class="desc" style="text-align:center">${esc(g.course.name)} — trou ${g.holeIndex + 1}</div>
@@ -188,18 +234,19 @@ class App {
         ${canRestart ? '<button class="btn small" data-restart>↻ Recommencer le trou</button>' : ''}
         <button class="btn small" data-opt>⚙️ Options</button>
         <button class="btn small" data-help>❓ Aide</button>
-        <button class="btn small" data-quit>${this.mode === 'career' ? '💾 Sauvegarder et quitter' : '✕ Quitter la partie'}</button>
+        <button class="btn small" data-quit>${quitLabel}</button>
       </div>`, (root) => {
       const on = (sel, fn) => { const el = root.querySelector(sel); if (el) el.addEventListener('click', () => { this.sound.play('ui'); fn(); }); };
       on('[data-restart]', () => { this.closeModal(); g.restartHole(); });
       on('[data-opt]', () => this.menus.options(true));
       on('[data-help]', () => this.menus.help());
-      on('[data-quit]', () => { this.closeModal(); this.endPlay(() => (this.mode === 'career' ? this.menus.career() : this.mode === 'challenge' ? this.menus.challenges() : this.menus.title())); });
+      on('[data-quit]', () => { this.closeModal(); this.endPlay(this.returnTo); });
     });
   }
 
   // ---------- lancement d'une partie ----------
   async beginRound(cfg) {
+    this.editorOpen = false;
     this.closeModal();
     this.menus.hide();
     this.stopBackground();
@@ -220,7 +267,8 @@ class App {
     this.playing = false;
     this.hud.show(false);
     this.closeModal();
-    this.startBackground();
+    // retour direct à l'éditeur : inutile de recréer le décor animé
+    if (this.mode !== 'edit-test') this.startBackground();
     this.persist();
     next();
   }
@@ -231,6 +279,8 @@ class App {
     const course = courseById(q.course);
     const holes = q.holes === 'all' ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : q.holes === 'front' ? [0, 1, 2] : [q.hole];
     this.mode = 'quick';
+    this.returnTo = () => this.menus.quick();
+    this.replay = () => this.startQuick();
     this.beginRound({
       course, holes, wind: q.wind, equip: PRO_EQUIP,
       onHoleDone: (r, g) => this.holeDoneQuick(r, g),
@@ -249,7 +299,7 @@ class App {
       ${this.menus.scorecardHTML(g.course, g.results, g.holeList)}`,
     [{ label: '✕ Quitter', value: 'quit' }, { label: 'Trou suivant ›', cls: 'primary', value: 'next' }]);
     if (v === 'quit') {
-      await new Promise(() => this.endPlay(() => this.menus.quick()));
+      await new Promise(() => this.endPlay(this.returnTo));
     }
   }
 
@@ -257,18 +307,24 @@ class App {
     const tot = results.reduce((a, r) => a + r.strokes, 0);
     const rel = results.reduce((a, r) => a + r.strokes - r.par, 0);
     let record = false;
-    if (g.holeList.length === 9) {
+    if (g.holeList.length === 9 && !g.course.custom) {
       const best = this.save.stats.best;
       if (best[g.course.id] === undefined || rel < best[g.course.id]) { best[g.course.id] = rel; record = true; }
     }
+    // record d'un parcours perso (valable tant que ses trous ne sont pas modifiés)
+    const cc = g.course.custom ? (this.save.custom || []).find((c) => 'perso-' + c.id === g.course.id) : null;
+    if (cc && g.holeList.length === cc.holes.length) {
+      const sig = courseSig(cc);
+      if (!cc.best || cc.best.sig !== sig || rel < cc.best.rel) { cc.best = { rel, sig }; record = true; }
+    }
     this.persist();
     this.ask(`
-      <h3>${EMOJI[g.course.id]} ${esc(g.course.name)}</h3>
+      <h3>${EMOJI[g.course.env || g.course.id] || "🛠️"} ${esc(g.course.name)}</h3>
       <div class="big">${tot} <small style="font-size:22px">(${rel === 0 ? 'E' : rel > 0 ? '+' + rel : rel})</small></div>
       ${record ? '<div class="desc" style="text-align:center;color:var(--gold);font-weight:900">🏅 Nouveau record sur ce parcours !</div>' : ''}
       ${this.menus.scorecardHTML(g.course, results, g.holeList)}`,
     [{ label: 'Menu', value: 'menu' }, { label: '↻ Rejouer', cls: 'primary', value: 'again' }]).then((v) => {
-      this.endPlay(() => (v === 'again' ? this.startQuick() : this.menus.quick()));
+      this.endPlay(() => (v === 'again' ? this.replay() : this.returnTo()));
     });
   }
 
@@ -289,6 +345,7 @@ class App {
     const holes = [];
     for (let h = cur.hole; h < 9; h++) holes.push(h);
     this.mode = 'career';
+    this.returnTo = () => this.menus.career();
     this.beginRound({
       course, holes, wind: 'normal', equip: this.save.career.equip, seed: cur.seed,
       onHoleDone: (r) => this.holeDoneCareer(r),
@@ -351,9 +408,38 @@ class App {
     [{ label: 'Carrière', cls: 'primary', value: 'ok' }]).then(() => this.endPlay(() => this.menus.career()));
   }
 
+  // ---------- parcours personnalisés ----------
+  playCustom(cc) {
+    this.mode = 'custom';
+    this.returnTo = () => this.editor.list();
+    this.replay = () => this.playCustom(cc);
+    this.beginRound({
+      course: toCourse(cc), holes: cc.holes.map((_, i) => i), wind: cc.wind, equip: PRO_EQUIP,
+      onHoleDone: (r, g) => this.holeDoneQuick(r, g),
+      onRoundDone: (res, g) => this.roundDoneQuick(res, g),
+    });
+  }
+
+  testCustomHole(cc, hi) {
+    this.mode = 'edit-test';
+    this.returnTo = () => this.editor.open(cc, hi, true);
+    this.beginRound({
+      course: toCourse(cc), holes: [hi], wind: cc.wind, equip: PRO_EQUIP,
+      onRoundDone: (res) => {
+        const r = res[0];
+        this.ask(`<h3>Trou ${hi + 1} — ${esc(r.name)}</h3><div class="big">${r.strokes}</div>
+          <div class="desc" style="text-align:center">Par ${r.par} · ${r.putts} putt${r.putts > 1 ? 's' : ''}</div>`,
+        [{ label: '↻ Rejouer', value: 'again' }, { label: '✏️ Éditeur', cls: 'primary', value: 'edit' }]).then((v) => {
+          this.endPlay(() => (v === 'again' ? this.testCustomHole(cc, hi) : this.editor.open(cc, hi, true)));
+        });
+      },
+    });
+  }
+
   // ---------- défis ----------
   startChallenge(ch) {
     this.mode = 'challenge';
+    this.returnTo = () => this.menus.challenges();
     this.challenge = ch;
     this.beginRound({
       course: courseById(ch.course), holes: [ch.hole], challenge: ch, equip: PRO_EQUIP, flyover: false,

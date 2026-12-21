@@ -42,6 +42,7 @@ export class Menus {
         <button class="btn" data-go="career"><span class="ico">🏆</span><span>Carrière<span class="sub">${cur ? 'Tournoi en cours — reprendre' : '10 tournois, gains et équipement'}</span></span></button>
         <button class="btn" data-go="challenges"><span class="ico">🎯</span><span>Défis<span class="sub">${totalStars(this.save)} / ${CHALLENGES.length * 3} étoiles</span></span></button>
         <button class="btn" data-go="quick"><span class="ico">⛳</span><span>Partie rapide<span class="sub">10 parcours au choix</span></span></button>
+        <button class="btn" data-go="editor"><span class="ico">🛠️</span><span>Éditeur de parcours<span class="sub">${(this.save.custom || []).length ? `${this.save.custom.length} parcours créé${this.save.custom.length > 1 ? 's' : ''}` : 'Créez et partagez vos trous'}</span></span></button>
         <div class="row" style="gap:8px">
           <button class="btn small" style="flex:1" data-go="options">⚙️ Options</button>
           <button class="btn small" style="flex:1" data-go="stats">📊 Stats</button>
@@ -50,7 +51,7 @@ export class Menus {
       </div>
       <div class="footer-note">${this.app.offlineReady ? '✅ Prêt à jouer hors ligne' : 'Jeu jouable hors ligne'}${this.app.standalone ? '' : ' · Ajoutez-le à l’écran d’accueil via Partager'}</div>
     `, 'title');
-    this.on(root, '[data-go]', (b) => this[b.dataset.go]());
+    this.on(root, '[data-go]', (b) => (b.dataset.go === 'editor' ? this.app.editor.list() : this[b.dataset.go]()));
   }
 
   help() {

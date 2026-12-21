@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Albatros Golf">
+<meta name="theme-color" content="#0b3d2e">
+<meta name="description" content="Jeu de golf 3D hors ligne : 10 parcours, physique réaliste, carrière et défis.">
+<title>Albatros Golf 3D</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="hud" class="hidden"></div>
+  <div id="screens"></div>
+  <div id="overlay"></div>
+  <div id="loading" class="hidden"><div class="spinner"></div><div class="txt"></div></div>
+  <div id="toast"></div>
+</div>
+<div id="boot">
+  <div class="logo">ALBATROS<small>GOLF 3D</small></div>
+  <div class="spinner" style="margin-top:24px"></div>
+</div>
+<noscript>Ce jeu nécessite JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
